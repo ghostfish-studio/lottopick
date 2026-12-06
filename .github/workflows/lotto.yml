@@ -1,0 +1,49 @@
+name: Update lotto results
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '45 11 * * 6'
+    - cron: '15 12,13 * * 6'
+    - cron: '15 0 * * 0'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: lotto-results
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python update_results.py
+        continue-on-error: true
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add results.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update lotto results'
+            git push
+          fi
+      - run: |
+          mkdir -p /tmp/lotto-site
+          cp index.html results.json /tmp/lotto-site/
+          for f in icon-192.png icon-512.png manifest.webmanifest sw.js; do
+            if [ -f "$f" ]; then cp "$f" /tmp/lotto-site/; fi
+          done
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/lotto-site
+      - uses: actions/deploy-pages@v4
+        id: deployment
